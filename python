@@ -1,0 +1,91 @@
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+def analyze_retention_and_turnover (file_path=r"C:\Users\LakshmanR\OneDrive\Desktop\sqldata.csv"):
+    print("=== STEP 1: LOADING AND CLEANING DATA ===")
+    # Load the dataset
+    df = pd.read_csv(r"C:\Users\LakshmanR\OneDrive\Desktop\sql data.csv")
+    
+    # Clean and convert text dates into standard Python datetime objects
+    df['hire_date_dt'] = pd.to_datetime(df['hire_date'], format='%d-%m-%Y', errors='coerce')
+    
+    # Strip out the ' UTC' timezone string from termdate before converting
+    df['termdate_clean'] = df['termdate'].str.replace(' UTC', '', regex=False)
+    df['termdate_dt'] = pd.to_datetime(df['termdate_clean'], format='%Y-%m-%d %H:%M:%S', errors='coerce')
+    
+    print("Dates converted successfully.\n")
+
+    print("=== STEP 2: CALCULATING OVERALL METRICS ===")
+    total_count = len(df)
+    
+    # An employee is terminated if their 'termdate_dt' is not null/empty
+    terminated_count = df['termdate_dt'].notnull().sum()
+    active_count = total_count - terminated_count
+    
+    # Mathematical Formulas:
+    # Turnover Rate = (Terminated / Total) * 100
+    turnover_rate = (terminated_count / total_count) * 100
+    retention_rate = 100 - turnover_rate
+    
+    print(f"Total Historic Headcount : {total_count}")
+    print(f"Current Active Employees : {active_count}")
+    print(f"Terminated Employees     : {terminated_count}")
+    print(f"Overall Turnover Rate    : {turnover_rate:.2f}%")
+    print(f"Overall Retention Rate   : {retention_rate:.2f}%\n")
+
+    print("=== STEP 3: MEASURING EMPLOYEE TENURE ===")
+    # Calculate difference in days and convert to fractional years
+    df['tenure_years'] = (df['termdate_dt'] - df['hire_date_dt']).dt.days / 365.25
+    
+    # Fetch descriptive statistics for length of service
+    tenure_stats = df['tenure_years'].dropna().describe()
+    print(f"Average (Mean) Tenure   : {tenure_stats['mean']:.2f} years")
+    print(f"Median (50%) Tenure      : {tenure_stats['50%']:.2f} years")
+    print(f"Shortest Stay            : {tenure_stats['min']:.2f} years")
+    print(f"Longest Stay             : {tenure_stats['max']:.2f} years\n")
+
+    print("=== STEP 4: SEGMENTING BY DEPARTMENT ===")
+    # Grouping data to pinpoint attrition hotspots
+    dept_analysis = df.groupby('department').agg(
+        Total_Hired=('id', 'count'),
+        Terminated=('termdate_dt', lambda x: x.notnull().sum())
+    ).reset_index()
+    
+    # Calculate specific turnover percentages per department
+    dept_analysis['Turnover_Rate_%'] = (dept_analysis['Terminated'] / dept_analysis['Total_Hired']) * 100
+    dept_analysis = dept_analysis.sort_values(by='Turnover_Rate_%', ascending=False)
+    
+    print(dept_analysis.to_string(index=False))
+    print("\n")
+
+    print("=== STEP 5: VISUALIZING THE RESULTS ===")
+    # Setting up the visual theme
+    sns.set_theme(style="whitegrid")
+    
+    # Creating a subplot context to safely control figure features
+    fig, ax = plt.subplots(figsize=(11, 6))
+    
+    sns.barplot(
+        x='Turnover_Rate_%', 
+        y='department', 
+        data=dept_analysis, 
+        palette='muted',
+        ax=ax
+    )
+    
+    # Label modifications to prevent clipping and guarantee readability
+    ax.set_title('Employee Turnover Rate by Department (%)', fontsize=14, fontweight='bold', pad=15)
+    ax.set_xlabel('Turnover Rate (%)', fontsize=12)
+    ax.set_ylabel('Department', fontsize=12)
+    
+    # Adjust subplots to guarantee labels aren't cut off when exporting
+    plt.tight_layout()
+    
+    # Exporting the visualization chart locally
+    output_image = 'department_turnover_rate.png'
+    plt.savefig(output_image, dpi=300)
+    print(f"Success! A summary bar chart has been saved as '{output_image}'.")
+
+# Execute the function with your data file
+analyze_retention_and_turnover('')
